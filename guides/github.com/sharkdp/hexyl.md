@@ -6,6 +6,7 @@ setup = "cargo test --locked --no-run -q"
 test = "cargo test --locked -q --test integration_tests basic::can_print_simple_ascii_file"
 expect = 'test result: ok\. 1 passed'
 sabotage = "sed -i 's/30 31 32 33 34 35 36 37 /30 31 32 33 34 35 36 38 /' tests/integration_tests.rs"
+watch = ["Cargo.toml", "Cargo.lock", ".github/workflows", "tests/integration_tests.rs", "tests/examples"]
 +++
 
 hexyl is a command-line hex viewer: one binary crate (`src/main.rs`) on top of a

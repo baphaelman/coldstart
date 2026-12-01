@@ -46,6 +46,16 @@ and replace everything. Front matter is TOML between `+++` lines, all fields req
   on the test's expected value or the code under test. After it, `test` must
   fail. This proves the test is not vacuous. Make it target a line unlikely
   to move.
+- `watch`: a list of paths in the upstream repo (files or directories,
+  relative to its root, no globs) whose changes can break `setup` or `test`:
+  manifests and lockfiles, toolchain pins, the upstream CI workflows
+  directory, the test file and its data, and the file `sabotage` edits. Every
+  path must exist at `commit`; `verify` checks. An hourly job re-verifies the
+  guide when one of them changes upstream. Typical entries:
+  Rust `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`; Python
+  `pyproject.toml`, the lockfile or `requirements*.txt`, `tox.ini`/`noxfile.py`;
+  JavaScript `package.json` and its lockfile, `.nvmrc`; Go `go.mod`, `go.sum`;
+  and `.github/workflows` everywhere.
 
 Body, at most 6,000 characters in total with the front matter, with these sections:
 

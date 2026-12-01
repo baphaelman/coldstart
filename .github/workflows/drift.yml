@@ -1,33 +1,57 @@
 name: drift
 
-# Every night, run each guide against the upstream repo's latest commit.
+# Hourly: re-verify each guide whose `watch` paths changed upstream since the
+# commit it last passed at (one `git ls-remote`, then at most one compare API
+# call per guide). Nightly: re-verify every guide at upstream HEAD, as a backstop.
+# A pass moves the guide's verified commit forward on the `state` branch.
 # A guide that stops working gets a `drift` issue; it closes itself once the guide works again.
 
 on:
   schedule:
-    - cron: "17 6 * * *"
+    - cron: "23 * * * *" # hourly: changed guides only
+    - cron: "17 6 * * *" # nightly: every guide
+  push:
+    branches: [main]
+    paths: ["guides/**"]
   workflow_dispatch:
+    inputs:
+      full:
+        description: Verify every guide, not only those whose watch paths changed
+        type: boolean
+        default: false
+
+# One run at a time, so only one run writes the state branch.
+concurrency:
+  group: drift
+  cancel-in-progress: false
 
 permissions: {}
 
 jobs:
-  list:
+  plan:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      guides: ${{ steps.list.outputs.guides }}
+      jobs: ${{ steps.plan.outputs.jobs }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - id: list
-        run: echo "guides=$(python ci/coldstart.py list-guides)" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL: ${{ github.event.schedule == '17 6 * * *' || inputs.full == true }}
+        run: |
+          git fetch -q --depth=1 origin state && git show FETCH_HEAD:verified.json > state.json || echo '{}' > state.json
+          flag=; if [ "$FULL" = true ]; then flag=--full; fi
+          jobs=$(python ci/coldstart.py plan --state state.json $flag)
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
 
   verify:
-    needs: list
-    if: needs.list.outputs.guides != '[]'
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -37,7 +61,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        guide: ${{ fromJSON(needs.list.outputs.guides) }}
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,15 +70,22 @@ jobs:
       - id: verify
         env:
           GUIDE: ${{ matrix.guide }}
+          SHA: ${{ matrix.sha }}
         run: |
           set +e
-          python ci/coldstart.py verify "$GUIDE" --at-head > verify.log 2>&1
+          python ci/coldstart.py verify "$GUIDE" --at "$SHA" --result result.json > verify.log 2>&1
           echo "status=$?" >> "$GITHUB_OUTPUT"
           tail -c 4000 verify.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ strategy.job-index }}
+          path: result.json
+          retention-days: 1
       - name: Open or close the drift issue
         env:
           GH_TOKEN: ${{ github.token }}
           GUIDE: ${{ matrix.guide }}
+          SHA: ${{ matrix.sha }}
           STATUS: ${{ steps.verify.outputs.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -64,9 +95,9 @@ jobs:
           num=$(gh issue list --label drift --state open --limit 200 --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
           if [ "$STATUS" != 0 ] && [ -z "$num" ]; then
             {
-              echo "The guide \`$GUIDE\` no longer works at the latest upstream commit of https://github.com/$repo."
+              echo "The guide \`$GUIDE\` no longer works at upstream commit $SHA of https://github.com/$repo."
               echo
-              echo "Nightly run: $RUN_URL"
+              echo "Run: $RUN_URL"
               echo
               echo '```'
               tail -c 2500 verify.log
@@ -74,10 +105,49 @@ jobs:
               echo
               echo "## Done when"
               echo "- [ ] \`python3 ci/coldstart.py verify $GUIDE\` passes, with \`commit\` set to a current upstream commit."
+              echo "- [ ] \`watch\` still lists the files setup and test depend on."
               echo "- [ ] The prose still matches that commit (Layout, Conventions, Traps)."
               echo "- [ ] The pull request changes only \`$GUIDE\`."
             } > body.md
             gh issue create --title "$title" --label drift --body-file body.md
           elif [ "$STATUS" = 0 ] && [ -n "$num" ]; then
-            gh issue close "$num" --comment "Works again at the latest upstream commit ($RUN_URL)."
+            gh issue close "$num" --comment "Works again at upstream commit $SHA ($RUN_URL)."
           fi
+
+  # Runs no upstream code, so it alone may write. It moves each guide's
+  # verified commit forward on the `state` branch (main is protected).
+  record:
+    needs: [plan, verify]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        continue-on-error: true # no artifacts when nothing needed verifying
+        with:
+          pattern: result-*
+          path: results
+      - name: Record results on the state branch
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state="$RUNNER_TEMP/state"
+          if git fetch -q --depth=1 origin state; then
+            git worktree add -q -B state "$state" FETCH_HEAD
+          else
+            git worktree add -q --orphan -b state "$state"
+          fi
+          shopt -s nullglob
+          python ci/coldstart.py record --state-dir "$state" results/*/result.json
+          cd "$state"
+          git add -A
+          if git diff --cached --quiet; then echo "state unchanged"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Record verify results" -m "$RUN_URL"
+          git push -q origin state
