@@ -46,7 +46,8 @@ jobs:
         run: |
           git fetch -q --depth=1 origin state && git show FETCH_HEAD:verified.json > state.json || echo '{}' > state.json
           flag=; if [ "$FULL" = true ]; then flag=--full; fi
-          echo "jobs=$(python ci/coldstart.py plan --state state.json $flag)" >> "$GITHUB_OUTPUT"
+          jobs=$(python ci/coldstart.py plan --state state.json $flag)
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: plan
