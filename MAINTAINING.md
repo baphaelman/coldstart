@@ -96,6 +96,21 @@ Make cs keep every fact in the `TOOL-*` fixtures, following AGENTS.md ("Changing
 - [ ] The pull request changes only files under `cs/`.
 ```
 
+## 3b. Owner issues
+
+Issues labeled `owner` change files only the owner controls, so they never get
+`goodfirsttoken`; this session works them. Do one step per session, at most one
+issue per session:
+
+- No plan comment yet: write the plan the issue asks for, post it as one
+  comment, and stop work on that issue.
+- A plan from an earlier session: implement exactly that plan, check off its
+  items in the comment, open a pull request from the owner's account, and
+  merge it when CI is green.
+
+Planning and building happen in separate sessions, so the build starts from a
+plan that has been written down and read cold.
+
 ## 4. Targets
 
 When fewer than 10 targets in `TARGETS.md` lack a guide, add more. A target is
