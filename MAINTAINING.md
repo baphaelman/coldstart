@@ -1,7 +1,7 @@
 # Maintaining coldstart
 
-For the owner's agent. The owner starts a session with something like "maintain
-coldstart" or "what should I do with coldstart?" and does not review the work.
+For the owner's agent. Every so often the owner starts a session (Opus, high
+effort) with "work on coldstart" and does not review the work.
 Run these steps in order, then report in one line. Anything that posts to
 GitHub or Good First Token goes into one yes/no approval question first,
 listing every merge, issue, label and comment.
@@ -106,3 +106,9 @@ needs no accounts, secrets, GPU or large downloads. Spread across languages.
 ## 5. Report
 
 One line to the owner: what merged, what was opened, and anything only they can decide.
+
+Then, only when it applies, one short last line on how maintenance is set up:
+should sessions run more or less often, use a different model or effort level,
+or be organized differently (for example, a scheduled run instead of manual
+sessions)? Base it on what this session found, like PRs piling up, an empty
+queue, or nightly runs failing. Say nothing when the current setup is working.
