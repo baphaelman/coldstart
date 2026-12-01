@@ -1,0 +1,9 @@
+# Real output: `cargo test --test integration_tests basic::can_print_simple_ascii_file`
+# in sharkdp/hexyl, after changing one expected byte in the test.
+exit = 101
+must_contain = [
+  "basic::can_print_simple_ascii_file",  # which test failed
+  "--test integration_tests",            # how to rerun it
+  "30 31 32 33 34 35 36 38",             # the expected side of the diff
+  "30 31 32 33 34 35 36 37",             # the actual side of the diff
+]

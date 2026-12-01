@@ -1,0 +1,9 @@
+# Real output: `cargo build` in sharkdp/hexyl after giving a loop counter the wrong type.
+exit = 101
+must_contain = [
+  "src/lib.rs:518:41",   # where the first error is
+  "E0308",               # what kind of error
+  "src/lib.rs:519:38",
+  "E0277",
+  "could not compile",
+]

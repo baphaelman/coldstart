@@ -1,0 +1,68 @@
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:6:12
+   |
+ 6 | homepage = "https://github.com/sharkdp/hexyl"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+10 | repository = "https://github.com/sharkdp/hexyl"
+   |              ----------------------------------
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+warning: `hexyl` (manifest) generated 1 warning
+   Compiling hexyl v0.17.0 (/work/hexyl)
+error[E0308]: mismatched types
+   --> src/lib.rs:518:41
+    |
+518 |                     let mut i: String = 0;
+    |                                ------   ^ expected `String`, found integer
+    |                                |
+    |                                expected due to this
+    |
+help: try using a conversion method
+    |
+518 |                     let mut i: String = 0.to_string();
+    |                                          ++++++++++++
+
+error[E0277]: the type `[u8]` cannot be indexed by `std::string::String`
+   --> src/lib.rs:519:38
+    |
+519 |                     while byte_index[i] == 0x0 && i < 4 {
+    |                                      ^ slice indices are of type `usize` or ranges of `usize`
+    |
+    = help: the trait `SliceIndex<[u8]>` is not implemented for `std::string::String`
+    = note: required for `[u8]` to implement `Index<std::string::String>`
+
+error[E0308]: mismatched types
+   --> src/lib.rs:519:55
+    |
+519 |                     while byte_index[i] == 0x0 && i < 4 {
+    |                                                   -   ^ expected `String`, found integer
+    |                                                   |
+    |                                                   expected because this is `std::string::String`
+    |
+help: try using a conversion method
+    |
+519 |                     while byte_index[i] == 0x0 && i < 4.to_string() {
+    |                                                        ++++++++++++
+
+error[E0308]: mismatched types
+   --> src/lib.rs:520:30
+    |
+520 |                         i += 1;
+    |                              ^ expected `&str`, found integer
+
+error[E0308]: mismatched types
+   --> src/lib.rs:522:57
+    |
+522 |                     for &byte in byte_index.iter().skip(i) {
+    |                                                    ---- ^ expected `usize`, found `String`
+    |                                                    |
+    |                                                    arguments to this method are incorrect
+    |
+note: method defined here
+   --> /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/iter/traits/iterator.rs:1389:7
+
+Some errors have detailed explanations: E0277, E0308.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `hexyl` (lib) due to 5 previous errors

@@ -1,0 +1,83 @@
+name: drift
+
+# Every night, run each guide against the upstream repo's latest commit.
+# A guide that stops working gets a `drift` issue; it closes itself once the guide works again.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      guides: ${{ steps.list.outputs.guides }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: list
+        run: echo "guides=$(python ci/coldstart.py list-guides)" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: list
+    if: needs.list.outputs.guides != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        guide: ${{ fromJSON(needs.list.outputs.guides) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: verify
+        env:
+          GUIDE: ${{ matrix.guide }}
+        run: |
+          set +e
+          python ci/coldstart.py verify "$GUIDE" --at-head > verify.log 2>&1
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          tail -c 4000 verify.log
+      - name: Open or close the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GUIDE: ${{ matrix.guide }}
+          STATUS: ${{ steps.verify.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          repo="${GUIDE#guides/github.com/}"; repo="${repo%.md}"
+          title="Drift: $repo"
+          gh label create drift --color B60205 --description "A guide stopped working at upstream HEAD" 2>/dev/null || true
+          num=$(gh issue list --label drift --state open --limit 200 --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ "$STATUS" != 0 ] && [ -z "$num" ]; then
+            {
+              echo "The guide \`$GUIDE\` no longer works at the latest upstream commit of https://github.com/$repo."
+              echo
+              echo "Nightly run: $RUN_URL"
+              echo
+              echo '```'
+              tail -c 2500 verify.log
+              echo '```'
+              echo
+              echo "## Done when"
+              echo "- [ ] \`python3 ci/coldstart.py verify $GUIDE\` passes, with \`commit\` set to a current upstream commit."
+              echo "- [ ] The prose still matches that commit (Layout, Conventions, Traps)."
+              echo "- [ ] The pull request changes only \`$GUIDE\`."
+            } > body.md
+            gh issue create --title "$title" --label drift --body-file body.md
+          elif [ "$STATUS" = 0 ] && [ -n "$num" ]; then
+            gh issue close "$num" --comment "Works again at the latest upstream commit ($RUN_URL)."
+          fi

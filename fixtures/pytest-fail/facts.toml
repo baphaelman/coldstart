@@ -1,0 +1,10 @@
+# Real output: pytest on a small module with two broken functions.
+exit = 1
+must_contain = [
+  "test_calc.py::test_add",
+  "assert -1 == 5",
+  "test_calc.py::test_div_zero",
+  "ZeroDivisionError",
+  "calc.py:5",
+  "2 failed",
+]

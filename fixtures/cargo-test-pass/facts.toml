@@ -1,0 +1,5 @@
+# Real output: full `cargo test` in sharkdp/hexyl, everything passing.
+# An agent needs one fact from a green run: nothing failed. Keep it short.
+exit = 0
+must_contain = ["0 failed"]
+max_tokens = 60

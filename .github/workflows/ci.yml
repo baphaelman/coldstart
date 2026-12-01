@@ -1,0 +1,92 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Pull requests are judged by main's copy of the checks, so a pull request
+      # cannot loosen the checks it is judged by.
+      - name: Use main's checks
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git worktree add -q "$RUNNER_TEMP/base" "origin/$BASE"
+          echo "CHECKS=$RUNNER_TEMP/base/ci/coldstart.py" >> "$GITHUB_ENV"
+          echo "COLDSTART_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - name: Use this commit's checks
+        if: github.event_name == 'push'
+        run: echo "CHECKS=ci/coldstart.py" >> "$GITHUB_ENV"
+
+      - name: Scope (what contributors may change)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          OWNER: ${{ github.repository_owner }}
+        run: python "$CHECKS" scope --base "origin/$BASE" --author "$AUTHOR" --owner "$OWNER"
+
+      - name: Unit tests
+        run: |
+          python -m unittest discover -s ci
+          python -m unittest discover -s cs
+
+      - name: Guide format
+        run: python "$CHECKS" validate
+
+      - name: cs benchmark (pull request may not get worse than main)
+        if: github.event_name == 'pull_request'
+        run: python "$CHECKS" bench-compare --base-dir "$RUNNER_TEMP/base"
+      - name: cs benchmark
+        if: github.event_name == 'push'
+        run: python "$CHECKS" bench
+
+  verify:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify changed guides in a clean container
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git worktree add -q "$RUNNER_TEMP/base" "origin/$BASE"
+            checks="$RUNNER_TEMP/base/ci/coldstart.py"
+            export COLDSTART_ROOT="$GITHUB_WORKSPACE"
+            range="origin/$BASE...HEAD"
+          else
+            checks=ci/coldstart.py
+            range="$BEFORE..HEAD"
+          fi
+          changed=$(git diff --name-only --diff-filter=AM "$range" -- guides/ 2>/dev/null || true)
+          if [ -z "$changed" ]; then echo "no guide changed"; exit 0; fi
+          status=0
+          for g in $changed; do
+            python "$checks" verify "$g" || status=1
+          done
+          exit $status

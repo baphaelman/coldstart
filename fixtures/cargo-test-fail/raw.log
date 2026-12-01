@@ -1,0 +1,53 @@
+warning: `package.homepage` is redundant with `package.repository`
+  --> Cargo.toml:6:12
+   |
+ 6 | homepage = "https://github.com/sharkdp/hexyl"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+10 | repository = "https://github.com/sharkdp/hexyl"
+   |              ----------------------------------
+   |
+   = note: `cargo::redundant_homepage` is set to `warn` by default
+help: consider removing `package.homepage`
+
+running 1 test
+basic::can_print_simple_ascii_file --- FAILED
+
+failures:
+
+---- basic::can_print_simple_ascii_file stdout ----
+
+thread 'basic::can_print_simple_ascii_file' (135433) panicked at /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/ops/function.rs:250:5:
+Unexpected stdout, failed diff original var
+├── original: ┌────────┬─────────────────────────┬─────────────────────────┬────────┬────────┐
+│   │00000000│ 30 31 32 33 34 35 36 38 ┊ 38 39 61 62 63 64 65 0a │01234567┊89abcde_│
+│   └────────┴─────────────────────────┴─────────────────────────┴────────┴────────┘
+├── diff: 
+│   [1m[32m---[0m 	orig
+│   [1m[31m+++[0m 	var
+│   [1m[34m@@ -2 +2 @@
+│   [0m[1m[32m-[0m│00000000│ 30 31 32 33 34 35 36 38 ┊ 38 39 61 62 63 64 65 0a │01234567┊89abcde_│
+│   [1m[31m+[0m│00000000│ 30 31 32 33 34 35 36 37 ┊ 38 39 61 62 63 64 65 0a │01234567┊89abcde_│
+└── var as str: ┌────────┬─────────────────────────┬─────────────────────────┬────────┬────────┐
+    │00000000│ 30 31 32 33 34 35 36 37 ┊ 38 39 61 62 63 64 65 0a │01234567┊89abcde_│
+    └────────┴─────────────────────────┴─────────────────────────┴────────┴────────┘
+
+command=`cd "tests/examples" && "/work/hexyl/target/debug/hexyl" "ascii" "--color=never"`
+code=0
+stdout=```
+┌────────┬─────────────────────────┬─────────────────────────┬────────┬────────┐
+│00000000│ 30 31 32 33 34 35 36 37 ┊ 38 39 61 62 63 64 65 0a │01234567┊89abcde_│
+└────────┴─────────────────────────┴─────────────────────────┴────────┴────────┘
+```
+
+stderr=""
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    basic::can_print_simple_ascii_file
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.21s
+
+error: test failed, to rerun pass `--test integration_tests`
