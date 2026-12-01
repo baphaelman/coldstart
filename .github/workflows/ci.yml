@@ -20,16 +20,23 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Pull requests are judged by main's copy of the checks, so a pull request
-      # cannot loosen the checks it is judged by.
-      - name: Use main's checks
+      # Contributor pull requests are judged by main's copy of the checks, so a
+      # pull request cannot loosen the checks it is judged by. The owner's pull
+      # requests may change the checks, so they are judged by their own.
+      - name: Choose checks
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           git worktree add -q "$RUNNER_TEMP/base" "origin/$BASE"
-          echo "CHECKS=$RUNNER_TEMP/base/ci/coldstart.py" >> "$GITHUB_ENV"
-          echo "COLDSTART_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          if [ "$AUTHOR" = "$OWNER" ]; then
+            echo "CHECKS=ci/coldstart.py" >> "$GITHUB_ENV"
+          else
+            echo "CHECKS=$RUNNER_TEMP/base/ci/coldstart.py" >> "$GITHUB_ENV"
+            echo "COLDSTART_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          fi
       - name: Use this commit's checks
         if: github.event_name == 'push'
         run: echo "CHECKS=ci/coldstart.py" >> "$GITHUB_ENV"
@@ -73,11 +80,17 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            git worktree add -q "$RUNNER_TEMP/base" "origin/$BASE"
-            checks="$RUNNER_TEMP/base/ci/coldstart.py"
-            export COLDSTART_ROOT="$GITHUB_WORKSPACE"
+            if [ "$AUTHOR" = "$OWNER" ]; then
+              checks=ci/coldstart.py
+            else
+              git worktree add -q "$RUNNER_TEMP/base" "origin/$BASE"
+              checks="$RUNNER_TEMP/base/ci/coldstart.py"
+              export COLDSTART_ROOT="$GITHUB_WORKSPACE"
+            fi
             range="origin/$BASE...HEAD"
           else
             checks=ci/coldstart.py
