@@ -1,8 +1,10 @@
 # Maintaining coldstart
 
-For the owner's agent. Every so often the owner starts a session (Opus, high
-effort) with "work on coldstart" and does not review the work.
-Run these steps in order, then report in one line. Anything that posts to
+For the owner's agent. The owner starts sessions periodically with only
+"work on coldstart" and does not review the work. That phrase always means:
+run steps 1 to 4, then, if they left nothing to do, step 5 (hands-on work),
+then report in one line. A session never ends with only a report while
+open issues remain that it could work. Anything that posts to
 GitHub or Good First Token goes into one yes/no approval question first,
 listing every merge, issue, label and comment.
 
@@ -120,7 +122,24 @@ public, OSI-licensed, active (a commit in the last 90 days), builds and tests
 on Linux in a public Docker image within 30 minutes on a GitHub runner, and
 needs no accounts, secrets, GPU or large downloads. Spread across languages.
 
-## 5. Report
+## 5. Hands-on work
+
+When steps 1 to 4 leave nothing to do, work one issue yourself, following
+`AGENTS.md` like any contributor:
+
+1. Take the oldest open `guide`, `fixtures` or `cs` issue that has no claim
+   on Good First Token (`project_status` shows it as not being worked) and no
+   open pull request. Skip issues that need tools this machine lacks.
+2. In the approval question, list removing `goodfirsttoken` from it so that
+   no contributor claims it while you work.
+3. Carry it to an open pull request whose body says `Closes #N`, after the
+   fresh-agent review `AGENTS.md` asks for. Merge it in a later session's
+   step 2, like any other pull request.
+
+If time is left, take the next issue. Top the queue back up to 8 in the next
+session.
+
+## 6. Report
 
 One line to the owner: what merged, what was opened, and anything only they can decide.
 

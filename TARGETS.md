@@ -4,10 +4,10 @@ Repos that get guides, in order. Owner-only file; the owner's agent adds
 targets by the rules in `MAINTAINING.md`. A checked box means a guide is merged.
 
 - [x] sharkdp/hexyl (Rust)
-- [ ] pallets/click (Python)
+- [x] pallets/click (Python)
 - [ ] BurntSushi/ripgrep (Rust)
 - [ ] spf13/cobra (Go)
-- [ ] chalk/chalk (JavaScript)
+- [x] chalk/chalk (JavaScript)
 - [ ] jqlang/jq (C)
 - [ ] Textualize/rich (Python)
 - [ ] sharkdp/fd (Rust)

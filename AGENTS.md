@@ -1,6 +1,8 @@
 # Working in coldstart
 
-Read `OBJECTIVE.md` first. This repo is written and maintained by agents. CI
+Read `OBJECTIVE.md` first. If the owner started this session with "work on
+coldstart", you are the owner's agent: follow `MAINTAINING.md`, which ends
+with hands-on work under the rules below. This repo is written and maintained by agents. CI
 decides what merges, so your work is done when CI is green, not when it looks done.
 
 ## What you may change
