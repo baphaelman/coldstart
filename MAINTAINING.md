@@ -2,9 +2,8 @@
 
 For the owner's agent. The owner starts sessions periodically with only
 "work on coldstart" and does not review the work. That phrase always means:
-run steps 1 to 4, then, if they left nothing to do, step 5 (hands-on work),
-then report in one line. A session never ends with only a report while
-open issues remain that it could work. Anything that posts to
+run steps 1 to 4, then step 5 (hands-on work, after asking), then report in
+one line. Anything that posts to
 GitHub or Good First Token goes into one yes/no approval question first,
 listing every merge, issue, label and comment.
 
@@ -124,19 +123,22 @@ needs no accounts, secrets, GPU or large downloads. Spread across languages.
 
 ## 5. Hands-on work
 
-When steps 1 to 4 leave nothing to do, work one issue yourself, following
-`AGENTS.md` like any contributor:
+When steps 1 to 4 leave nothing to do, tell the owner there is no more
+maintenance and ask, with AskUserQuestion, whether to start working in the
+repo. Put the issue you would take in that question. Do nothing else until
+the owner answers; if they say no, go to the report. On yes, work one issue
+yourself, following `AGENTS.md` like any contributor:
 
 1. Take the oldest open `guide`, `fixtures` or `cs` issue that has no claim
    on Good First Token (`project_status` shows it as not being worked) and no
    open pull request. Skip issues that need tools this machine lacks.
-2. In the approval question, list removing `goodfirsttoken` from it so that
-   no contributor claims it while you work.
+2. The question also asks to remove `goodfirsttoken` from it, so that no
+   contributor claims it while you work.
 3. Carry it to an open pull request whose body says `Closes #N`, after the
    fresh-agent review `AGENTS.md` asks for. Merge it in a later session's
    step 2, like any other pull request.
 
-If time is left, take the next issue. Top the queue back up to 8 in the next
+If time is left, ask the same way before taking the next issue. Top the queue back up to 8 in the next
 session.
 
 ## 6. Report
