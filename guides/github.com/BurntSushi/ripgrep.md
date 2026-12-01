@@ -47,16 +47,17 @@ Cargo.toml).
   targets through `cross`. It runs `cargo build --workspace` with and
   without `--features pcre2`, and `cargo test --workspace` with
   `--features pcre2`, except on cross targets, which test without it.
-- Separate jobs run `cargo fmt --all --check`,
-  `cargo doc --no-deps --document-private-items --workspace`,
-  `ci/test-complete` (zsh completions), a wasm32-wasip1 build and a nightly
+- The test job also runs `ci/test-complete` (zsh completions) outside cross
+  and Windows. Separate jobs run `cargo fmt --all --check`,
+  `cargo doc --no-deps --document-private-items --workspace`, a `wasm` job
+  that adds the wasm32-wasip1 target and runs `cargo build`, and a nightly
   `cargo test -p ignore --benches`.
 - `rustfmt.toml` sets `max_width = 79` and `use_small_heuristics = "max"`.
 - Integration tests use the `rgtest!(name, |dir: Dir, mut cmd: TestCommand|
   {...})` macro from `tests/macros.rs`. They write files with `dir.create`, run
   `cmd.arg(...).stdout()` and compare with `eqnice!(expected, got)`.
-- Commit subjects use `fix:`, `feat:` and `chore:` prefixes, with the pull
-  request number in parentheses.
+- Commit subjects use `fix:`, `feat:` and `chore:` prefixes, with an issue
+  or pull request number in parentheses when there is one.
 - `AI_POLICY.md` (linked from `CONTRIBUTING.md`) does not allow autonomous
   agents to contribute. Pull request bodies, issues and replies must be
   written by a human.
@@ -73,10 +74,10 @@ Cargo.toml).
   in a directory under the system temp dir, with `RIPGREP_CONFIG_PATH`
   removed and `--path-separator /` added. `--path-separator` can be passed
   again to override it.
-- Tests that need external tools (`xzcat`, `gzip`, `lz4`, `brotli`, `zstd`)
-  check `cmd_exists` and return early, so they pass without checking
-  anything when those tools are missing. CI installs them with
-  `ci/ubuntu-install-packages`.
+- Tests that need external tools (`xz`, `gzip`, `bzip2`, `lz4`, `brotli`,
+  `zstd`, ...) check `cmd_exists` and return early, so they pass without
+  checking anything when those tools are missing. On Ubuntu, CI installs
+  most of them with `ci/ubuntu-install-packages`.
 - Filter integration tests by module path:
   `cargo test --test integration misc::single_file`. Unit tests in the `rg`
   binary, such as `flags::defs::tests::available_shorts`, are selected with
