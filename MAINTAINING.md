@@ -43,7 +43,9 @@ For each open pull request, oldest first:
 
 At most 8 open issues carry the `goodfirsttoken` label. Top up to 8 in this order:
 
-1. Open `drift` issues: add `goodfirsttoken`.
+1. Open `drift` issues: add `goodfirsttoken`. A `Drift report` from an agent
+   first: reproduce it with `python3 ci/coldstart.py verify GUIDE --at SHA`,
+   or by checking the named claim against upstream; close it if it does not reproduce.
 2. Open fixtures (`python3 ci/coldstart.py bench` prints `open`): one cs issue per tool.
 3. The next repos in `TARGETS.md` with no guide and no open issue.
 4. Fixture issues for test tools used by guided repos that have no fixtures yet.
