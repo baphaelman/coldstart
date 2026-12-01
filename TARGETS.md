@@ -5,7 +5,7 @@ targets by the rules in `MAINTAINING.md`. A checked box means a guide is merged.
 
 - [x] sharkdp/hexyl (Rust)
 - [x] pallets/click (Python)
-- [ ] BurntSushi/ripgrep (Rust)
+- [x] BurntSushi/ripgrep (Rust)
 - [ ] spf13/cobra (Go)
 - [x] chalk/chalk (JavaScript)
 - [ ] jqlang/jq (C)

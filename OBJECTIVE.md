@@ -37,6 +37,8 @@ a stronger check, made by the owner.
 
 ## Measures
 
+- The cold-start evaluation's result. Until it exists, it decides what else
+  is worth doing.
 - Guides passing at upstream HEAD (the nightly drift run).
 - cs benchmark: tokens over passing fixtures (lower is better), and the number
   of open fixtures (lower is better).
@@ -45,13 +47,49 @@ a stronger check, made by the owner.
 
 ## Order of work
 
-1. Guides for `TARGETS.md`, top to bottom.
-2. Fixtures for the test tools the guided repos use, then cs support for them.
-3. Drift fixes always come first: a broken guide is worse than a missing one.
+Growth is paused until the cold-start evaluation below has a result.
 
-Later, only when the owner adds it here: a cold-start evaluation (fresh agents
-timed and token-counted with and without a guide), a fetchable index or MCP
-server for guides, and guides that call `cs`.
+1. Drift fixes always come first: a broken guide is worse than a missing one.
+2. The cold-start evaluation.
+3. Then, as its result decides: guides for `TARGETS.md` top to bottom,
+   fixtures for the test tools the guided repos use, then cs support for them.
+
+Later, only when the owner adds it here: guides that call `cs`.
+
+## Cold-start evaluation
+
+Whether a guide makes a fresh agent cheaper on real work, decided by this rule,
+fixed before anything runs:
+
+- Repos: the four guided repos (hexyl, click, chalk, ripgrep) and two
+  hard-setup repos: no upstream `AGENTS.md` or `CLAUDE.md`, setup beyond one
+  install command (system packages, several toolchains, or a non-obvious test
+  command), and still verifiable under the guide rules. The two are added to
+  `TARGETS.md` and get guides as part of the evaluation.
+- Task: per repo, one real closed upstream bug. The agent starts at the parent
+  of the fixing commit with the issue text; success is the fix's own test
+  passing when applied after the agent stops.
+- Arms: without the guide and with it, 5 fresh runs each, every run in the
+  guide's image so toolchain setup costs both arms the same. No credentials go
+  into the container. Count total tokens and success.
+- A repo is a win when the with-guide median is at least 25% fewer tokens than
+  the without-guide median, the gap is larger than the spread (highest minus
+  lowest) of the without-guide runs, and the with-guide arm succeeds at least
+  as often. The easy set passes with at least 3 of its 4 repos winning; the
+  hard set passes when both win.
+- cs: replay every build and test output in the without-guide runs through cs
+  and sum raw minus summary tokens. Only if that is at least 10% of those runs'
+  total tokens, run a third arm (guide plus cs, 5 runs per repo) and judge cs
+  by the same rule. Otherwise cs stays as it is.
+- Result: the hard set passes, so retarget `TARGETS.md` to hard-setup repos
+  without upstream agent docs, preferring repos agents are actually sent to
+  (Good First Token listings, repos the owner's agents contribute to), then
+  choose how agents get guides (a skill or an MCP server). Only the easy set
+  passes: keep the targets, then choose the delivery. Neither passes: stop
+  writing guides; the owner decides between shutting down and turning the
+  verify harness into a check repos run on their own `AGENTS.md`.
+- Cost: 60 runs (6 repos, 2 arms, 5 runs), plus 30 if the cs arm runs. The
+  owner approves the spend in the session that runs it.
 
 ## Never
 

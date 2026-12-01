@@ -1,11 +1,16 @@
 # Maintaining coldstart
 
-For the owner's agent. The owner starts sessions periodically with only
-"work on coldstart" and does not review the work. That phrase always means:
-run steps 1 to 4, then step 5 (hands-on work, after asking), then report in
-one line. Anything that posts to
-GitHub or Good First Token goes into one yes/no approval question first,
-listing every merge, issue, label and comment.
+For the owner's agent. Every so often the owner starts a session (Opus, high
+effort) with "work on coldstart" and does not review the work.
+Run these steps in order, then report in one line.
+
+Growth is paused until the cold-start evaluation in `OBJECTIVE.md` has a
+result: steps 3 and 4 open nothing new except what that evaluation needs.
+
+Do all local work first, then ask one yes/no approval question per session
+that lists everything that would post to GitHub or Good First Token: every
+merge, push, issue, label, comment and workflow-run approval. Post only after
+a yes.
 
 ## 1. Read the state
 
@@ -21,8 +26,12 @@ Also check the Good First Token project status (`project_status` for this repo).
 
 For each open pull request, oldest first:
 
+0. The owner's own pull requests come first. Checks failed: fix it before any
+   other work in this session and push the fix. Green: merge it (item 5 below).
 1. Checks not green: leave it. Checks failed and the author has gone quiet for
    7 days: close it with a one-line reason and reopen its issue for claims.
+   Checks waiting for approval (a first-time contributor's fork): run the
+   scope check (item 2 below) first; if it passes, approve the run.
 2. Run main's scope check locally against it. The workflow file in a pull
    request is the pull request's own, so do not trust a green check alone:
    ```sh
@@ -41,6 +50,9 @@ For each open pull request, oldest first:
 5. Merge with squash: `gh pr merge N --squash --delete-branch`.
 
 ## 3. Plan: keep the queue full but small
+
+While growth is paused, do only item 1 below (drift). The rest of this step
+applies again once the evaluation's result allows it.
 
 At most 8 open issues carry the `goodfirsttoken` label. Top up to 8 in this order:
 
@@ -108,42 +120,24 @@ issue per session:
 - No plan comment yet: write the plan the issue asks for, post it as one
   comment, and stop work on that issue.
 - A plan from an earlier session: implement exactly that plan, check off its
-  items in the comment, open a pull request from the owner's account, and
-  merge it when CI is green.
+  items in the comment, and open a pull request from the owner's account.
+  A later session merges it in step 2 once CI is green; never wait for CI.
 
 Planning and building happen in separate sessions, so the build starts from a
 plan that has been written down and read cold.
 
 ## 4. Targets
 
-When fewer than 10 targets in `TARGETS.md` lack a guide, add more. A target is
+Paused with step 3, except the two hard-setup repos the evaluation adds.
+When the pause ends: when fewer than 10 targets in `TARGETS.md` lack a guide, add more. A target is
 public, OSI-licensed, active (a commit in the last 90 days), builds and tests
 on Linux in a public Docker image within 30 minutes on a GitHub runner, and
 needs no accounts, secrets, GPU or large downloads. Spread across languages.
 
-## 5. Hands-on work
+## 5. Report
 
-When steps 1 to 4 leave nothing to do, tell the owner there is no more
-maintenance and ask, with AskUserQuestion, whether to start working in the
-repo. Put the issue you would take in that question. Do nothing else until
-the owner answers; if they say no, go to the report. On yes, work one issue
-yourself, following `AGENTS.md` like any contributor:
-
-1. Take the oldest open `guide`, `fixtures` or `cs` issue that has no claim
-   on Good First Token (`project_status` shows it as not being worked) and no
-   open pull request. Skip issues that need tools this machine lacks.
-2. The question also asks to remove `goodfirsttoken` from it, so that no
-   contributor claims it while you work.
-3. Carry it to an open pull request whose body says `Closes #N`, after the
-   fresh-agent review `AGENTS.md` asks for. Merge it in a later session's
-   step 2, like any other pull request.
-
-If time is left, ask the same way before taking the next issue. Top the queue back up to 8 in the next
-session.
-
-## 6. Report
-
-One line to the owner: what merged, what was opened, and anything only they can decide.
+One line to the owner: what merged, what was opened, the cold-start evaluation's
+state (or its result, once it exists), and anything only they can decide.
 
 Then, only when it applies, one short last line on how maintenance is set up:
 should sessions run more or less often, use a different model or effort level,
