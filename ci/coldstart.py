@@ -2,8 +2,12 @@
 """Checks for this repo. Nothing in here decides by opinion.
 
     validate [GUIDE...]            check guide format (all guides when none given)
-    verify GUIDE [--at-head]       run a guide in a clean container: setup, test, sabotage
+    verify GUIDE [--at SHA | --at-head]
+                                   run a guide in a clean container: setup, test, sabotage
     list-guides                    print every guide path as a JSON array
+    plan --state FILE [--full]     print the guides to re-verify, as a JSON matrix of {guide, sha}
+    record --state-dir DIR [RESULT...]
+                                   merge verify results into the state branch checkout in DIR
     scope --base REF --author LOGIN --owner LOGIN
                                    check a pull request only touches what contributors may touch
     bench [--fixtures DIR] [--cs FILE] [--json]
@@ -12,6 +16,7 @@
 
 Python 3.11+ (tomllib), or 3.9+ with tomli installed.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -20,6 +25,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
 
 try:
     import tomllib
@@ -32,8 +39,13 @@ GUIDES = os.path.join(ROOT, "guides")
 
 MAX_GUIDE_CHARS = 6000  # about 1,500 tokens
 REQUIRED_SECTIONS = ["## Layout", "## Conventions", "## Traps"]
-FIELDS = {"repo", "commit", "image", "setup", "test", "expect", "sabotage"}
+FIELDS = {"repo", "commit", "image", "setup", "test", "expect", "sabotage", "watch"}
+STRING_FIELDS = FIELDS - {"watch"}
 VERIFY_TIMEOUT = 1800
+MAX_WATCH = 30
+# Watch paths go straight into a shell command agents run, so keep them plain.
+WATCH_PATH = re.compile(r"[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+)*")
+COMPARE_MAX_FILES = 300  # GitHub's compare API lists at most this many files
 
 # Guides are read and run by agents, so they must not carry instructions that
 # reach outside the repo being described. CI rejects these; the merging agent
@@ -85,11 +97,19 @@ def validate_guide(path, rel=None):
     extra = meta.keys() - FIELDS
     if missing:
         errors.append(f"{rel}: missing fields: {', '.join(sorted(missing))}")
+    if "watch" in missing:
+        errors.append(
+            f"{rel}: watch lists the upstream paths whose changes can break setup or test: manifests, lockfiles, "
+            "toolchain pins, .github/workflows, the test file and its data, the file sabotage edits. "
+            "See guides/github.com/sharkdp/hexyl.md"
+        )
     if extra:
         errors.append(f"{rel}: unknown fields: {', '.join(sorted(extra))}")
-    for key in FIELDS & meta.keys():
+    for key in STRING_FIELDS & meta.keys():
         if not isinstance(meta[key], str) or not meta[key].strip():
             errors.append(f"{rel}: {key} must be a non-empty string")
+    if "watch" in meta:
+        errors += [f"{rel}: {e}" for e in watch_errors(meta["watch"])]
     if isinstance(meta.get("commit"), str) and not re.fullmatch(r"[0-9a-f]{40}", meta["commit"]):
         errors.append(f"{rel}: commit must be a full 40-character SHA")
     image = meta.get("image")
@@ -112,6 +132,27 @@ def validate_guide(path, rel=None):
         if hit:
             errors.append(f"{rel}: not allowed, {why}: {hit.group(0)!r}")
     return errors
+
+
+def watch_errors(watch):
+    if not isinstance(watch, list) or not watch:
+        return ["watch must be a non-empty list of paths in the upstream repo"]
+    errors = []
+    if len(watch) > MAX_WATCH:
+        errors.append(f"watch lists {len(watch)} paths; the limit is {MAX_WATCH}")
+    if len(set(map(str, watch))) != len(watch):
+        errors.append("watch lists a path twice")
+    for p in watch:
+        if not isinstance(p, str) or not WATCH_PATH.fullmatch(p) or {".", ".."} & set(p.split("/")):
+            errors.append(
+                f"watch path {p!r} must be relative to the repo root, without '..', globs, spaces or a trailing '/'"
+            )
+    return errors
+
+
+def guide_hash(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 def all_guides():
@@ -177,7 +218,13 @@ def judge(output, expect):
     return True, "setup ok, test passes, sabotage makes it fail", test_out
 
 
-def cmd_verify(path, at_head=False):
+def missing_watch(src, watch):
+    """The watch paths that do not exist in the checkout at src."""
+    return [p for p in watch if not os.path.lexists(os.path.join(src, p))]
+
+
+def cmd_verify(path, at_head=False, at=None):
+    """Verify at the guide's commit, at upstream HEAD (at_head), or at the SHA `at`."""
     errors = validate_guide(path)
     if errors:
         raise Fail("\n".join(errors))
@@ -186,9 +233,13 @@ def cmd_verify(path, at_head=False):
     try:
         src = os.path.join(work, "src")
         subprocess.run(["git", "clone", "-q", "--filter=blob:none", meta["repo"], src], check=True)
-        if not at_head:
-            subprocess.run(["git", "-C", src, "checkout", "-q", meta["commit"]], check=True)
+        if at or not at_head:
+            subprocess.run(["git", "-C", src, "checkout", "-q", at or meta["commit"]], check=True)
         head = subprocess.run(["git", "-C", src, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        gone = missing_watch(src, meta["watch"])
+        if gone:
+            print("FAIL: watch paths missing at this commit: " + ", ".join(gone))
+            raise Fail(f"{os.path.relpath(path, ROOT)} failed at {head}: update watch")
         script = os.path.join(work, "coldstart.sh")
         with open(script, "w") as f:
             f.write(SCRIPT.format(**meta))
@@ -204,8 +255,153 @@ def cmd_verify(path, at_head=False):
         if not ok:
             print(load_cs().summarize(shown, max_tokens=600))
             raise Fail(f"{os.path.relpath(path, ROOT)} failed at {head}")
+        return head
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- freshness
+#
+# The `state` branch holds, per guide, the newest upstream commit where setup,
+# test and sabotage passed (`verified`). It is only trusted while the guide file
+# is byte-for-byte the one that passed; otherwise the guide's own `commit` is the base.
+
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def rel_guide(path):
+    return os.path.relpath(os.path.abspath(path), ROOT).replace(os.sep, "/")
+
+
+def base_sha(rel, meta, ghash, state):
+    """The upstream commit a guide is known to work at."""
+    entry = state.get(rel)
+    if isinstance(entry, dict) and entry.get("guide") == ghash and SHA.fullmatch(str(entry.get("verified"))):
+        return entry["verified"]
+    return meta["commit"]
+
+
+def ls_remote_head(repo):
+    out = subprocess.run(["git", "ls-remote", repo, "HEAD"], capture_output=True, text=True, check=True, timeout=120).stdout
+    sha = out.split()[0] if out.split() else ""
+    if not SHA.fullmatch(sha):
+        raise Fail(f"no HEAD from git ls-remote {repo}")
+    return sha
+
+
+def github_compare(repo, base, head):
+    slug = repo.split("github.com/", 1)[1]
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{slug}/compare/{base}...{head}?per_page=1",
+        headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "coldstart-ci"},
+    )
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.load(resp)
+
+
+def watch_hit(path, watch):
+    return any(path == w or path.startswith(w + "/") for w in watch)
+
+
+def compare_verdict(data, watch):
+    """(changed, reason) from a compare API response between a guide's base and upstream HEAD."""
+    status = data.get("status")
+    if status == "identical":
+        return False, "no new commits"
+    if status != "ahead":
+        return True, f"base is not an ancestor of HEAD ({status})"
+    files = data.get("files") or []
+    if len(files) >= COMPARE_MAX_FILES:
+        return True, f"{len(files)} files changed, the list is truncated"
+    for f in files:
+        for name in (f.get("filename"), f.get("previous_filename")):
+            if name and watch_hit(name, watch):
+                return True, f"{name} changed"
+    return False, f"{len(files)} file(s) changed, none watched"
+
+
+def plan(paths, state, full=False, head_of=ls_remote_head, compare=github_compare, log=None):
+    """The guides to verify, as [{guide, sha}]: all of them when full, else those whose watch paths changed."""
+    log = log or (lambda msg: print(msg, file=sys.stderr))
+    jobs = []
+    for path in paths:
+        rel = rel_guide(path)
+        _, meta, _ = parse_guide(path)
+        base = base_sha(rel, meta, guide_hash(path), state)
+        try:
+            head = head_of(meta["repo"])
+        except Exception as e:  # noqa: BLE001  an unreachable upstream must still be verified, and fail there
+            log(f"verify {rel}: cannot read upstream HEAD ({e})")
+            jobs.append({"guide": rel, "sha": "HEAD"})
+            continue
+        if full:
+            changed, why = True, "full run"
+        elif head == base:
+            changed, why = False, f"upstream HEAD is still {base[:12]}"
+        else:
+            try:
+                changed, why = compare_verdict(compare(meta["repo"], base, head), meta["watch"])
+            except Exception as e:  # noqa: BLE001  unknown means changed
+                changed, why = True, f"compare failed ({e})"
+        log(f"{'verify' if changed else 'skip  '} {rel}: {base[:12]}..{head[:12]}: {why}")
+        if changed:
+            jobs.append({"guide": rel, "sha": head})
+    return jobs
+
+
+def cmd_plan(state_file, full):
+    state = {}
+    if state_file and os.path.exists(state_file) and os.path.getsize(state_file):
+        with open(state_file, encoding="utf-8") as f:
+            state = json.load(f)
+    print(json.dumps(plan(all_guides(), state, full)))
+
+
+def record(state, results, guides, now):
+    """Merge verify results into the state.
+
+    guides: {rel: (meta, guide_hash)} for every guide on main. Returns the new state and,
+    per guide, the base SHA agents should diff from ({"github.com/OWNER/REPO": sha}).
+    """
+    new = {}
+    for rel, (_, ghash) in guides.items():
+        entry = state.get(rel)
+        if isinstance(entry, dict) and entry.get("guide") == ghash:
+            new[rel] = entry
+    for r in results:
+        rel, sha = r.get("guide"), r.get("sha")
+        if r.get("ok") is True and rel in guides and isinstance(sha, str) and SHA.fullmatch(sha):
+            if new.get(rel, {}).get("verified") != sha:
+                new[rel] = {"verified": sha, "guide": guides[rel][1], "at": now}
+    files = {rel[len("guides/") : -len(".md")]: base_sha(rel, meta, ghash, new) for rel, (meta, ghash) in guides.items()}
+    return new, files
+
+
+def cmd_record(state_dir, result_files):
+    state_file = os.path.join(state_dir, "verified.json")
+    state = {}
+    if os.path.exists(state_file):
+        with open(state_file, encoding="utf-8") as f:
+            state = json.load(f)
+    results = []
+    for path in result_files:
+        with open(path, encoding="utf-8") as f:
+            results.append(json.load(f))
+    guides = {rel_guide(p): (parse_guide(p)[1], guide_hash(p)) for p in all_guides()}
+    new, files = record(state, results, guides, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    with open(state_file, "w", encoding="utf-8") as f:
+        f.write(json.dumps(new, indent=1, sort_keys=True) + "\n")
+    out = os.path.join(state_dir, "verified")
+    shutil.rmtree(out, ignore_errors=True)
+    for name, sha in files.items():
+        os.makedirs(os.path.dirname(os.path.join(out, name)), exist_ok=True)
+        with open(os.path.join(out, name), "w", encoding="utf-8") as f:
+            f.write(sha + "\n")
+    moved = sum(1 for rel in new if state.get(rel) != new[rel])
+    print(f"ok: {len(results)} result(s), {moved} guide(s) moved forward, {len(files)} guide(s) in state")
 
 
 # ---------------------------------------------------------------- scope
@@ -334,11 +530,26 @@ def main(argv):
         elif cmd == "verify":
             at_head = "--at-head" in args
             args = [a for a in args if a != "--at-head"]
+            at, result = opt("--at"), opt("--result")
             if len(args) != 1:
-                raise Fail("usage: verify GUIDE [--at-head]")
-            cmd_verify(args[0], at_head)
+                raise Fail("usage: verify GUIDE [--at SHA | --at-head] [--result FILE]")
+            outcome = {"guide": rel_guide(args[0]), "sha": None, "ok": False}
+            try:
+                outcome["sha"] = cmd_verify(args[0], at_head, at)
+                outcome["ok"] = True
+            finally:
+                if result:
+                    with open(result, "w", encoding="utf-8") as f:
+                        json.dump(outcome, f)
         elif cmd == "list-guides":
             print(json.dumps([os.path.relpath(p, ROOT) for p in all_guides()]))
+        elif cmd == "plan":
+            cmd_plan(opt("--state"), "--full" in args)
+        elif cmd == "record":
+            state_dir = opt("--state-dir")
+            if not state_dir:
+                raise Fail("usage: record --state-dir DIR [RESULT...]")
+            cmd_record(state_dir, args)
         elif cmd == "scope":
             cmd_scope(opt("--base"), opt("--author"), opt("--owner"))
         elif cmd == "bench":
